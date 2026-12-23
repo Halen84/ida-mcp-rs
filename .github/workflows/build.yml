@@ -12,50 +12,6 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build-linux:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
-        with:
-          submodules: true
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@631a55b12751854ce901bb631d5902ceb48146f7  # stable
-
-      - name: Build
-        env:
-          IDADIR: /opt/idapro-9.3
-          # Enable verbose C++ compiler output
-          CC_ENABLE_DEBUG_OUTPUT: "1"
-        run: cargo build --release --locked -vv
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
-        with:
-          name: ida-mcp-linux-x86_64
-          path: target/release/ida-mcp
-
-  build-macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
-        with:
-          submodules: true
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@631a55b12751854ce901bb631d5902ceb48146f7  # stable
-
-      - name: Build
-        env:
-          IDADIR: /Applications/IDA Professional 9.3.app/Contents/MacOS
-        run: cargo build --release --locked
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
-        with:
-          name: ida-mcp-macos-arm64
-          path: target/release/ida-mcp
-
   build-windows:
     runs-on: windows-latest
     steps:
@@ -88,7 +44,7 @@ jobs:
           path: target/release/ida-mcp.exe
 
   release:
-    needs: [build-linux, build-macos, build-windows]
+    needs: [build-windows]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
@@ -106,18 +62,6 @@ jobs:
       - name: Package artifacts
         run: |
           cd artifacts
-
-          # Linux
-          chmod +x ida-mcp-linux-x86_64/ida-mcp
-          tar -czvf ida-mcp_${GITHUB_REF_NAME#v}_Linux_x86_64.tar.gz \
-            -C ida-mcp-linux-x86_64 ida-mcp \
-            -C ${{ github.workspace }} README.md LICENSE
-
-          # macOS
-          chmod +x ida-mcp-macos-arm64/ida-mcp
-          tar -czvf ida-mcp_${GITHUB_REF_NAME#v}_Darwin_arm64.tar.gz \
-            -C ida-mcp-macos-arm64 ida-mcp \
-            -C ${{ github.workspace }} README.md LICENSE
 
           # Windows
           zip ida-mcp_${GITHUB_REF_NAME#v}_Windows_x86_64.zip \
