@@ -862,7 +862,7 @@ dependencies = [
 [[package]]
 name = "idalib"
 version = "0.7.2+9.2.250908"
-source = "git+https://github.com/blacktop/idalib.git?branch=sdk-9.2#41568e108c74639b6254940d412fc0b31d7a92fc"
+source = "git+https://github.com/blacktop/idalib.git?branch=sdk-9.2#7000953caae3bc74b69771b907856953b10d1b52"
 dependencies = [
  "anyhow",
  "autocxx",
@@ -876,7 +876,7 @@ dependencies = [
 [[package]]
 name = "idalib-build"
 version = "0.7.2+9.2.250908"
-source = "git+https://github.com/blacktop/idalib.git?branch=sdk-9.2#41568e108c74639b6254940d412fc0b31d7a92fc"
+source = "git+https://github.com/blacktop/idalib.git?branch=sdk-9.2#7000953caae3bc74b69771b907856953b10d1b52"
 dependencies = [
  "anyhow",
  "idalib-sys",
@@ -885,7 +885,7 @@ dependencies = [
 [[package]]
 name = "idalib-sys"
 version = "0.7.2+9.2.250908"
-source = "git+https://github.com/blacktop/idalib.git?branch=sdk-9.2#41568e108c74639b6254940d412fc0b31d7a92fc"
+source = "git+https://github.com/blacktop/idalib.git?branch=sdk-9.2#7000953caae3bc74b69771b907856953b10d1b52"
 dependencies = [
  "anyhow",
  "autocxx",

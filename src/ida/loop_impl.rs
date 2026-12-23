@@ -26,51 +26,79 @@ macro_rules! log_result {
     };
 }
 
+/// Whether the IDA library is already running, and any SDK version mismatch
+/// found when it started.
+pub struct IdaInitState {
+    library_initialized: bool,
+    version_mismatch: Option<String>,
+}
+
+impl IdaInitState {
+    /// Leave initialization to the worker loop's first request.
+    pub fn deferred() -> Self {
+        Self {
+            library_initialized: false,
+            version_mismatch: None,
+        }
+    }
+}
+
+/// Initialize the IDA library and check its version. Must run on the main thread.
+///
+/// On Windows in stdio mode, call this before the MCP transport starts:
+/// IDA probes the console handles while starting and deadlocks if the
+/// transport is already reading stdin.
+pub fn init_ida_library() -> IdaInitState {
+    info!("Initializing IDA library on main thread");
+    idalib::init_library();
+
+    // Check runtime IDA major version against the SDK we compiled
+    // with. Only the major version is compared because IDA's
+    // get_library_version() returns the product version (e.g.
+    // 9.0.260213) whose minor field does NOT match the SDK minor
+    // version (e.g. IDA_SDK_VERSION=930 → 9.3). See issue #9.
+    let (sdk_major, sdk_minor) = idalib::SDK_VERSION;
+    let version_mismatch = match idalib::version() {
+        Ok(v) => {
+            info!("IDA runtime version: {v} (compiled for SDK {sdk_major}.{sdk_minor})");
+            check_version_mismatch(sdk_major, v.major())
+        }
+        Err(e) => {
+            warn!("Could not query IDA runtime version: {e}");
+            None
+        }
+    };
+    if let Some(ref msg) = version_mismatch {
+        error!("{msg}");
+    }
+
+    IdaInitState {
+        library_initialized: true,
+        version_mismatch,
+    }
+}
+
 /// Run the IDA worker loop on the current (main) thread.
 /// This function blocks until Shutdown is received.
 ///
-/// IDA library initialization is deferred until the first request
-/// that needs it. This allows `open_dsc` to run `idat` without
-/// license contention (idat needs its own license).
-pub fn run_ida_loop(rx: mpsc::Receiver<IdaRequest>) {
+/// Unless `init_state` says IDA is already running, initialization is
+/// deferred until the first request. This allows `open_dsc` to run `idat`
+/// without license contention (idat needs its own license).
+pub fn run_ida_loop(rx: mpsc::Receiver<IdaRequest>, mut init_state: IdaInitState) {
     let mut idb: Option<IDB> = None;
     let mut lock_file: Option<File> = None;
     let mut lock_path: Option<PathBuf> = None;
-    let mut lib_initialized = false;
-
-    let mut version_mismatch: Option<String> = None;
 
     while let Ok(req) = rx.recv() {
         // Lazily initialize the IDA library on first use.
         // Must happen on the main thread (which this loop runs on).
-        if !lib_initialized {
-            info!("Initializing IDA library on main thread (deferred)");
-            idalib::init_library();
-            lib_initialized = true;
-
-            // Check runtime IDA major version against the SDK we compiled
-            // with. Only the major version is compared because IDA's
-            // get_library_version() returns the product version (e.g.
-            // 9.0.260213) whose minor field does NOT match the SDK minor
-            // version (e.g. IDA_SDK_VERSION=930 → 9.3). See issue #9.
-            let (sdk_major, _sdk_minor) = idalib::SDK_VERSION;
-            match idalib::version() {
-                Ok(v) => {
-                    info!("IDA runtime version: {v} (compiled for SDK {sdk_major}.{_sdk_minor})");
-                    if let Some(msg) = check_version_mismatch(sdk_major, v.major()) {
-                        error!("{msg}");
-                        version_mismatch = Some(msg);
-                    }
-                }
-                Err(e) => {
-                    warn!("Could not query IDA runtime version: {e}");
-                }
-            }
+        if !init_state.library_initialized {
+            init_state = init_ida_library();
         }
 
         // If there is a version mismatch, reject every request with a
         // clear error instead of segfaulting deep inside IDA.
-        if let Some(ref mismatch_msg) = version_mismatch {
+        if let Some(ref mismatch_msg) = init_state.version_mismatch {
             match req {
                 IdaRequest::Shutdown => {
                     info!("Worker shutting down after SDK version mismatch");

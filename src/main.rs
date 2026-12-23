@@ -213,8 +213,22 @@ async fn wait_for_shutdown_signal() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// On Windows, start IDA before the stdio transport takes over stdin;
+/// otherwise IDA deadlocks probing the console handles. Its console output
+/// is silenced because stdout carries the MCP protocol.
+fn init_stdio_ida_state() -> ida::IdaInitState {
+    if cfg!(target_os = "windows") {
+        let state = ida::init_ida_library();
+        idalib::enable_console_messages(false);
+        state
+    } else {
+        ida::IdaInitState::deferred()
+    }
+}
+
 fn run_server() -> anyhow::Result<()> {
     info!("Starting IDA MCP Server (server mode)");
+    let init_state = init_stdio_ida_state();
 
     // Create channel for IDA requests
     let (tx, rx) = mpsc::sync_channel(REQUEST_QUEUE_CAPACITY);
@@ -277,9 +291,9 @@ fn run_server() -> anyhow::Result<()> {
         })
     });
 
-    // Run IDA worker loop on main thread (IDA is already initialized above)
+    // Run IDA worker loop on main thread
     info!("Starting IDA worker loop");
-    ida::run_ida_loop(rx);
+    ida::run_ida_loop(rx, init_state);
     info!("IDA worker loop finished");
 
     // Wait for server thread to finish
@@ -395,7 +409,7 @@ fn run_server_http(args: ServeHttpArgs) -> anyhow::Result<()> {
     });
 
     info!("Starting IDA worker loop");
-    ida::run_ida_loop(rx);
+    ida::run_ida_loop(rx, ida::IdaInitState::deferred());
     info!("IDA worker loop finished");
 
     if let Err(e) = server_handle.join() {
